@@ -1,0 +1,601 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{times}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\graphicspath{{../figures/}}
+\captionsetup{font=small,labelfont=bf}
+
+\begin{document}
+
+% ------------------------------------------------------------------ cover
+\begin{titlepage}
+\centering
+\vspace*{1.6in}
+{\LARGE\bfseries Predicting Player Reception of Steam Games\\[4pt] from Store-Page Information\par}
+\vspace{0.4in}
+{\large Course Project Report\par}
+\vspace{0.2in}
+{\large Introduction to Machine Learning\par}
+\vspace{0.6in}
+{\large Brady Stewart\par}
+\vspace{0.1in}
+{\normalsize College of Computing and Informatics\\University of North Carolina at Charlotte\par}
+\vfill
+{\normalsize December 5, 2026\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------ abstract
+\begin{abstract}
+\noindent
+Every year thousands of games are released on Steam, and most of them disappear
+without an audience. This project asks whether the information a developer
+controls on a game's store page at launch (price, genres, tags, platforms,
+Steam features, achievements, and the developer's history) is enough to predict
+whether players will review the game well. Using the Steam Store Games dataset
+(27,075 games), I kept the 16,807 games with at least 20 user reviews and labelled
+a game \emph{well-received} if at least 80\% of its reviews were positive. After
+building 97 features and deliberately excluding anything that leaks
+post-launch information (review counts, owners, playtime), I compared Logistic
+Regression, Random Forest, and Histogram-based Gradient Boosting using 5-fold
+cross-validated hyperparameter search. Gradient Boosting performed best on the
+held-out test set (ROC-AUC 0.760, accuracy 69.3\%, F1 0.633), ahead of Random
+Forest (ROC-AUC 0.755) and Logistic Regression (ROC-AUC 0.718), all well above
+the 55.9\% majority baseline. The results show that store-page information
+carries a real but limited signal about reception: much of what makes a game
+good is not visible in its metadata.
+\end{abstract}
+
+% ------------------------------------------------------------------ intro
+\section{Introduction}
+
+\subsection{Problem Statement}
+Steam is the largest PC game storefront, and its user reviews are one of the
+strongest signals of a game's success: Steam turns them into labels such as
+``Very Positive'' or ``Mixed'' that are shown on every store page and that
+influence whether new players buy the game. The goal of this project is a binary
+classification task: \emph{given only information that is available on a game's
+store page at launch, predict whether the game will be well-received by players},
+defined as at least 80\% positive user reviews.
+
+\subsection{Motivation}
+I chose this topic because I have always been interested in video games, both from
+playing them and from making small games for game jams. When browsing Steam, I have
+noticed how differently games can be received, even when they share similar genres
+and prices. Some games become extremely popular with positive reviews, while others
+struggle to get a good response from players. I wanted to see if there was a way to
+identify some of the factors that might contribute to these differences.
+
+I thought this would be an interesting machine learning project because there are
+several different types of information to work with, including game genres, tags,
+prices, and supported features. I was also interested in finding out how much these
+details could actually tell us about a game's reception before players had a chance
+to review it. A model like this could potentially help smaller developers understand
+which characteristics are associated with better reviews. It could also help players
+find games that might be worth trying before they become popular.
+
+\subsection{Summary of Approach}
+I filtered the dataset to games with enough reviews to give a reliable label,
+explored the data, and engineered 97 numeric and binary features from the
+store-page fields. I then trained three different families of models, a linear
+model (Logistic Regression) and two tree ensembles (Random Forest and Gradient
+Boosting), tuned each with 5-fold stratified cross-validation, and evaluated them
+on a held-out 20\% test set. I also ran two extra experiments to understand the
+models better: learning curves, and a \emph{temporal} split in which models
+trained on older games are tested on newer ones.
+
+% ------------------------------------------------------------------ data
+\section{Data}
+
+\subsection{Dataset}
+I used the \emph{Steam Store Games (Clean Dataset)} published on Kaggle by Nik
+Davis, which combines data collected from the Steam Store API and the SteamSpy API
+in 2019. It contains \textbf{27,075 games} and \textbf{18 columns}:
+\texttt{appid}, \texttt{name}, \texttt{release\_date}, \texttt{english},
+\texttt{developer}, \texttt{publisher}, \texttt{platforms},
+\texttt{required\_age}, \texttt{categories} (Steam features such as
+``Single-player'' or ``Steam Cloud''), \texttt{genres}, \texttt{steamspy\_tags}
+(community tags), \texttt{achievements}, \texttt{positive\_ratings},
+\texttt{negative\_ratings}, \texttt{average\_playtime}, \texttt{median\_playtime},
+\texttt{owners} (an estimated range), and \texttt{price}. The dataset is almost
+complete; only 15 values are missing in total, all in the developer and publisher
+fields. Games were released between 1997 and 2019, and most were released between
+2014 and 2018 (Figure~\ref{fig:volume}).
+
+\subsection{Defining the Target}
+The target is built from the review counts. For each game I computed the share of
+positive reviews,
+\begin{equation}
+r = \frac{\text{positive\_ratings}}{\text{positive\_ratings} + \text{negative\_ratings}},
+\end{equation}
+and labelled the game \emph{well-received} ($y = 1$) if $r \ge 0.80$, which matches
+the threshold Steam uses for ``Very Positive.'' A ratio computed from only a few
+reviews is very noisy (a game with two positive reviews would have $r = 1$), so I
+kept only games with \textbf{at least 20 total reviews}. This leaves
+\textbf{16,807 games}, comfortably above the 10,000-sample requirement. Of these,
+44.1\% are well-received and 55.9\% are not, so the classes are only mildly
+imbalanced (Figure~\ref{fig:balance}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.58\textwidth}\includegraphics[width=\linewidth]{eda_ratio_hist}\caption{Positive-review share}\label{fig:ratio}\end{subfigure}\hfill
+\begin{subfigure}{0.39\textwidth}\includegraphics[width=\linewidth]{eda_class_balance}\caption{Class balance}\label{fig:balance}\end{subfigure}
+\caption{Distribution of the share of positive reviews among the 16,807 games
+with at least 20 reviews (left), and the resulting class balance (right). The
+distribution is skewed toward positive reviews, with a median share of 0.77, so
+the 0.80 cutoff splits the data close to the middle.}
+\end{figure}
+
+\subsection{Exploratory Data Analysis}
+\paragraph{Genre.} Figure~\ref{fig:genre} shows the share of well-received games for
+each genre with at least 300 games. Most genres are close to the overall rate of
+44\%, but there are clear differences at the extremes: \emph{Indie} and
+\emph{Adventure} games are slightly above average, while \emph{Massively
+Multiplayer} games are well-received only 11\% of the time. \emph{Free to Play},
+\emph{Racing}, \emph{Simulation} and \emph{Sports} games are also below
+average. This makes sense to me as a player, since online and free-to-play games
+are often reviewed harshly for monetisation, server problems or small player
+counts.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{eda_genre_rate}
+\caption{Share of well-received games by genre. The dashed line is the overall rate.}
+\label{fig:genre}
+\end{figure}
+
+\paragraph{Price and release year.} Figure~\ref{fig:priceyear} shows that very
+cheap games (under \$2) have the lowest well-received rate (34\%), and the rate rises
+steadily up to the \$10--\$20 range (54\%), then drops slightly for games above \$20.
+Free games are also below average. Over time, the rate falls from about 63\% in 2007
+to a low of about 36\% in 2014, then recovers to about 56\% by 2019. One possible
+explanation is that the number of games released on Steam grew sharply after 2014
+(Figure~\ref{fig:volume}), bringing many lower-quality releases, but the dataset
+alone cannot confirm this. The relationship with release year is clearly
+non-linear, which is a hint that tree-based models may have an advantage over a
+linear model.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{eda_price_year}
+\caption{Share of well-received games by price bucket (left) and release year (right).}
+\label{fig:priceyear}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{eda_volume_year}
+\caption{Number of games per release year in the filtered dataset (2006 onward).}
+\label{fig:volume}
+\end{figure}
+
+\paragraph{Correlations.} Figure~\ref{fig:corr} shows Pearson correlations between
+the main engineered numeric features and the target. No single feature is strongly
+correlated with being well-received; the largest absolute correlations are only
+around 0.13 (Mac and Linux support and price). Release year has a correlation of
+only 0.015 even though Figure~\ref{fig:priceyear} shows a clear pattern, because
+that pattern goes down and then back up, which a linear correlation cannot capture.
+The features are also not strongly correlated with each other, apart from expected
+pairs such as Mac and Linux support (0.65), the developer's and publisher's prior
+releases (0.52), and achievements with the number of Steam categories (0.48). This tells me early on that the problem is hard: there is no
+single ``magic'' feature, and any useful model has to combine many weak signals,
+probably with interactions.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{eda_correlation}
+\caption{Correlation matrix of engineered numeric features and the target.}
+\label{fig:corr}
+\end{figure}
+
+\subsection{Preprocessing}
+\begin{enumerate}
+\item \textbf{Filtering.} Removed games with fewer than 20 reviews (27,075
+$\rightarrow$ 16,807 games) so that the label is reliable.
+\item \textbf{Preventing target leakage.} Dropped \texttt{positive\_ratings},
+\texttt{negative\_ratings} (they define the label), and \texttt{owners},
+\texttt{average\_playtime} and \texttt{median\_playtime}, because these are only
+known \emph{after} launch and are strongly tied to reception. Including them would
+give misleadingly high accuracy for a model that is supposed to predict reception
+at launch. \texttt{appid} and \texttt{name} were not used as identifiers.
+\item \textbf{Multi-label fields.} \texttt{genres}, \texttt{categories} and
+\texttt{steamspy\_tags} are semicolon-separated lists. I converted each into binary
+(multi-hot) indicator columns, keeping every genre and category that appears in at
+least 100 games and the 40 most common tags, plus a count of how many items each
+game lists.
+\item \textbf{Dates.} \texttt{release\_date} was converted to release year and
+release month.
+\item \textbf{Developer and publisher.} These have thousands of unique values, so
+one-hot encoding was not practical. Instead I created the number of games the same
+developer (and publisher) had released \emph{before} this game, which describes
+experience using only past information, and a flag for self-published games.
+\item \textbf{Skewed numeric features.} Price, achievements and the prior-game
+counts are heavily right-skewed, so I added $\log(1+x)$ versions, plus flags for
+free games and games with achievements. Platforms were turned into Mac and Linux
+flags (almost every game supports Windows).
+\item \textbf{Scaling.} Features were standardised to zero mean and unit variance
+for Logistic Regression only, inside a scikit-learn \texttt{Pipeline} so that the
+scaler is fit on training folds only. Tree-based models do not need scaling.
+\end{enumerate}
+The final feature matrix has \textbf{16,807 samples and 97 features}. Missing
+developer/publisher values were replaced with ``unknown''; no other imputation was
+needed.
+
+% ------------------------------------------------------------------ methods
+\section{Methods}
+I chose three algorithms that represent different ways of learning a decision
+boundary, from simple and interpretable to flexible and powerful.
+
+\subsection{Logistic Regression}
+Logistic Regression models the probability of the positive class as a sigmoid of a
+linear combination of the features:
+\begin{equation}
+P(y=1 \mid \mathbf{x}) = \sigma(\mathbf{w}^\top\mathbf{x} + b) = \frac{1}{1+e^{-(\mathbf{w}^\top\mathbf{x}+b)}}.
+\end{equation}
+The weights are learned by minimising the L2-regularised cross-entropy loss
+\begin{equation}
+\mathcal{L}(\mathbf{w}) = -\sum_{i=1}^{N}\left[y_i\log\hat{p}_i + (1-y_i)\log(1-\hat{p}_i)\right] + \frac{1}{2C}\lVert\mathbf{w}\rVert^2,
+\end{equation}
+where $C$ controls the regularisation strength.
+\textit{Why I chose it:} it is the standard baseline for binary classification, it
+trains in seconds, and because the features are standardised, its coefficients
+directly show which features push a game toward or away from being well-received.
+Its weakness is that it can only learn a linear boundary, so it cannot capture the
+non-linear effects seen in the EDA (e.g.\ release year) unless they are engineered
+by hand.
+
+\subsection{Random Forest}
+A Random Forest is an ensemble of decision trees. Each tree is trained on a
+bootstrap sample of the training data, and at each split only a random subset of
+features is considered. Each split is chosen to maximise the decrease in Gini
+impurity, $G = 1 - \sum_k p_k^2$, where $p_k$ is the share of class $k$ in a node.
+The forest predicts by averaging the class probabilities of all trees:
+\begin{equation}
+\hat{p}(\mathbf{x}) = \frac{1}{T}\sum_{t=1}^{T} \hat{p}_t(\mathbf{x}).
+\end{equation}
+\textit{Why I chose it:} individual trees capture non-linear relationships and
+feature interactions automatically (for example, price may matter differently for
+free-to-play games than for RPGs), and they handle binary and unscaled numeric
+features naturally. Averaging many de-correlated trees reduces the high variance of
+a single tree. It is also robust and needs relatively little tuning.
+
+\subsection{Gradient Boosting (Histogram-based)}
+Gradient Boosting also builds an ensemble of trees, but sequentially: each new tree
+$h_m$ is fit to the negative gradient of the log-loss with respect to the current
+model's predictions (the ``residual errors''), and the model is updated as
+\begin{equation}
+F_m(\mathbf{x}) = F_{m-1}(\mathbf{x}) + \eta\, h_m(\mathbf{x}),
+\end{equation}
+where $\eta$ is the learning rate. I used scikit-learn's
+\texttt{HistGradientBoostingClassifier}, which bins each feature into at most 255
+bins so that finding splits is much faster (the same idea as LightGBM), and which
+supports L2 regularisation of the leaf values.
+\textit{Why I chose it:} gradient-boosted trees are widely regarded as the strongest
+general-purpose method for tabular data like this. Comparing it with Random Forest
+shows whether reducing bias (boosting) helps more than reducing variance (bagging)
+on this problem.
+
+% ------------------------------------------------------------------ results
+\section{Results}
+
+\subsection{Experimental Setup}
+\begin{itemize}
+\item \textbf{Train/test split.} The 16,807 games were split into 80\% training
+(13,445 games) and 20\% test (3,362 games) using a stratified split, so both sets
+have the same 44.1\% positive rate. The test set was not used for any decision until
+the final evaluation.
+\item \textbf{Hyperparameter tuning.} Each model was tuned with grid search using
+5-fold stratified cross-validation on the training set, selecting the configuration
+with the highest mean ROC-AUC. I used ROC-AUC for selection because it measures how
+well a model ranks games regardless of the 0.5 decision threshold. The grids were:
+\begin{itemize}
+\item Logistic Regression: $C \in \{0.01, 0.1, 1, 10\}$ (4 configurations).
+\item Random Forest: 300 trees, max depth $\in \{10, 20, \text{None}\}$, min samples
+per leaf $\in \{1, 5, 10\}$, max features $\in \{\sqrt{d}, 0.3d\}$ (18 configurations).
+\item Gradient Boosting: learning rate $\in \{0.03, 0.1\}$, iterations $\in \{300,
+600\}$, max leaf nodes $\in \{15, 31\}$, L2 regularisation $\in \{0, 1\}$ (16
+configurations).
+\end{itemize}
+\item \textbf{Final evaluation.} Each best model was refit on the full training set
+and evaluated on the test set with accuracy, precision, recall, F1 score
+(well-received is the positive class) and ROC-AUC. A majority-class classifier
+(always predicting ``not well-received'') is included as a baseline.
+\item \textbf{Extra experiments.} Learning curves (5-fold CV on 10\%--100\% of the
+training set), permutation feature importance on the test set, and a temporal
+split (train on games released before 2018, test on games from 2018--2019).
+\item \textbf{Tools.} Python, pandas, NumPy, scikit-learn and Matplotlib. A random
+seed of 42 was used everywhere for reproducibility.
+\end{itemize}
+
+\subsection{Cross-Validation Results}
+Table~\ref{tab:cv} shows the best configuration for each model and its
+cross-validated ROC-AUC. The two tree ensembles are nearly tied in cross-validation
+(0.745 and 0.746), and both are clearly ahead of Logistic Regression (0.722). The
+standard deviations across folds are small (about 0.01), so the gap between the
+linear model and the tree models is larger than the fold-to-fold noise, but the gap
+between the two ensembles is not. Logistic Regression preferred the weakest
+regularisation ($C = 10$), which suggests it is underfitting rather than
+overfitting; the Random Forest preferred deep trees, and the Gradient Boosting model
+preferred a small learning rate with many iterations.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Best hyperparameters and 5-fold cross-validation ROC-AUC on the training set.}
+\label{tab:cv}
+\begin{tabular}{lll}
+\toprule
+Model & Best hyperparameters & CV ROC-AUC (mean $\pm$ sd) \\
+\midrule
+Logistic Regression & $C = 10$ & 0.722 $\pm$ 0.009 \\
+Random Forest & 300 trees, max depth 20, min leaf 1, max features $\sqrt{d}$ & 0.745 $\pm$ 0.011 \\
+Gradient Boosting & lr 0.03, 600 iter., 31 leaves, L2 = 1.0 & 0.746 $\pm$ 0.007 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Test Set Results}
+Table~\ref{tab:test} and Figure~\ref{fig:metrics} show the performance of each tuned
+model on the held-out test set. All three models are clearly better than the
+majority baseline, which reaches 55.9\% accuracy but never identifies a single
+well-received game. \textbf{Gradient Boosting is the best model on every metric},
+with 69.3\% accuracy, an F1 score of 0.633 and a ROC-AUC of 0.760. Random Forest is
+a close second, and Logistic Regression is about four ROC-AUC points behind. The test
+scores are very close to the cross-validation scores, which means the models are not
+overfitting to the validation folds and the cross-validation estimate was
+trustworthy.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Performance on the held-out test set (3,362 games). Best value in bold.}
+\label{tab:test}
+\begin{tabular}{lccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & ROC-AUC \\
+\midrule
+Majority baseline & 0.559 & 0.000 & 0.000 & 0.000 & 0.500 \\
+Logistic Regression & 0.665 & 0.642 & 0.545 & 0.590 & 0.718 \\
+Random Forest & 0.688 & \textbf{0.670} & 0.575 & 0.619 & 0.755 \\
+Gradient Boosting & \textbf{0.693} & \textbf{0.670} & \textbf{0.599} & \textbf{0.633} & \textbf{0.760} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{results_metric_comparison}
+\caption{Test-set metrics for the three models. The number above each group is the best score.}
+\label{fig:metrics}
+\end{figure}
+
+The ROC curves in Figure~\ref{fig:roc} show the same ranking at every threshold: the
+two tree models are almost on top of each other and consistently above Logistic
+Regression. The confusion matrices (Figure~\ref{fig:cm}) show where the errors come
+from. All three models make more false negatives than false positives; for example,
+Gradient Boosting misses 594 well-received games (17.7\% of the test set) but
+wrongly flags only 437 games (13.0\%). In other words, the models are fairly
+precise when they say a game will be well-received (67\% of the time they are
+right), but they miss about 40\% of the well-received games. This is partly
+because the positive class is the minority, so at a 0.5 threshold the models lean
+toward predicting ``not well-received.'' If recall mattered more (for example, a
+curator who does not want to miss good games), the threshold could be lowered.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.52\textwidth]{results_roc}
+\caption{ROC curves on the test set.}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{results_confusion}
+\caption{Confusion matrices on the test set (counts and share of all 3,362 test games).}
+\label{fig:cm}
+\end{figure}
+
+\subsection{What the Models Learned}
+\paragraph{Permutation importance.} Figure~\ref{fig:perm} shows how much the
+Gradient Boosting model's test ROC-AUC drops when each feature is randomly shuffled.
+\textbf{Release year} is by far the most important feature, followed by
+\textbf{price} and the \textbf{number of achievements}. This matches the EDA: both
+release year and price had clear, non-linear relationships with reception. Several
+features describing the game's content and effort level come next, such as Steam
+Cloud support, the Action, Simulation and Strategy tags, and the publisher's number
+of previous releases. The achievements and Steam Cloud features are interesting
+because they can be read as signs of polish: developers who take the time to
+integrate Steam features may also put more care into the game itself. This is a
+correlation, though, not proof that adding achievements causes better reviews.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{results_permutation_importance}
+\caption{Top 15 features by permutation importance for Gradient Boosting (test set).}
+\label{fig:perm}
+\end{figure}
+
+\paragraph{Logistic Regression coefficients.} Figure~\ref{fig:coef} shows the
+largest standardised coefficients of the Logistic Regression model.
+The strongest positive coefficient is the \emph{number of Steam categories} a game supports (+1.12), followed by
+\texttt{log\_price} (+0.61) and being free (+0.37). Interestingly, several individual
+categories such as Steam Trading Cards ($-0.40$), Steam Achievements ($-0.37$) and
+Multi-player ($-0.27$) have \emph{negative} coefficients. This does not mean these
+features are bad for a game: they are correlated with the category count, so the
+linear model splits their shared effect between the count and the individual flags.
+This is a good example of why coefficients of correlated features should be
+interpreted carefully. Similarly, \texttt{log\_price} is positive while raw
+\texttt{price} is negative ($-0.27$); together they describe a curve that rises for
+cheap and mid-priced games and flattens or falls for expensive ones, which is the
+same shape seen in Figure~\ref{fig:priceyear}. Having more genres listed ($-0.34$) and
+In-App Purchases ($-0.27$) are associated with worse reception, which fits the EDA finding that free-to-play and online games are
+reviewed more harshly.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{results_logreg_coefficients}
+\caption{Largest negative (orange) and positive (blue) standardised Logistic Regression coefficients.}
+\label{fig:coef}
+\end{figure}
+
+\subsection{Learning Curves}
+Figure~\ref{fig:lc} shows the learning curves. For Logistic Regression the training
+and validation scores meet at around 0.72--0.73, which is the typical pattern of
+\emph{high bias}: the linear model is too simple, and adding more data does not help.
+The Random Forest has an almost perfect training score (it memorises the training
+set with fully grown trees) but a much lower validation score, a sign of \emph{high
+variance}, although its validation score keeps improving with more data. Gradient
+Boosting sits between the two. (Its training score drops at the largest training
+size because scikit-learn automatically enables early stopping when there are more
+than 10,000 training samples, holding out 10\% of the data as a validation set.)
+Importantly, the validation curves of both tree models are still rising at the full
+training size, which suggests that \textbf{more data would likely improve these
+models further}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{results_learning_curves}
+\caption{Learning curves (5-fold CV ROC-AUC) for increasing training set sizes.}
+\label{fig:lc}
+\end{figure}
+
+\subsection{Generalising to Newer Games}
+In a real use case the model would be trained on past games and used on new
+releases. To test this, I trained the three models (with the same hyperparameters)
+on the 12,427 games released before 2018 and tested on the 4,380 games released in
+2018--2019 (Table~\ref{tab:temporal}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Temporal split: train on games released before 2018, test on 2018--2019 releases.}
+\label{tab:temporal}
+\begin{tabular}{lccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & ROC-AUC \\
+\midrule
+Logistic Regression & 0.616 & 0.735 & 0.377 & 0.498 & 0.721 \\
+Random Forest & 0.628 & \textbf{0.750} & 0.396 & 0.518 & 0.730 \\
+Gradient Boosting & \textbf{0.650} & 0.736 & \textbf{0.478} & \textbf{0.579} & \textbf{0.747} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ROC-AUC stays close to the random-split result (0.747 vs.\ 0.760 for Gradient
+Boosting), so the models still rank new games almost as well. However, accuracy and
+recall drop noticeably. The reason is a shift in the class balance over time: 50.5\%
+of the 2018--2019 games are well-received, compared with about 42\% of the older
+training games. The models learned the lower base rate from older games and became
+too conservative, so they miss many well-received new games while their precision
+actually goes up. This shows that ROC-AUC and accuracy can tell different stories,
+and that a deployed model would need its decision threshold recalibrated (or to be
+retrained regularly) as the market changes. Gradient Boosting was again the most
+robust of the three.
+
+\subsection{Discussion}
+\paragraph{Did the models perform as expected?}
+For the most part, yes. Based on what I saw during the exploratory data analysis, I
+expected the tree-based models to perform better than Logistic Regression. Many of
+the individual features had relatively weak correlations with the target, and some
+relationships, especially release year and price, were not linear. The results
+supported this expectation, with both Random Forest and Gradient Boosting
+outperforming Logistic Regression.
+
+I also expected Gradient Boosting to come out on top, which it did. However, the
+difference between it and Random Forest was smaller than I originally thought it
+would be. Their test ROC-AUC scores were 0.760 and 0.755, respectively. A difference
+of only 0.005 is fairly small, especially considering the variation across the
+cross-validation folds. In practice, I would consider these two models to have very
+similar performance. I was also hoping the models would achieve higher accuracy
+overall. A ROC-AUC of 0.76 means the model can rank a randomly selected
+well-received game above a randomly selected game that was not well-received about
+76\% of the time. While this is better than random guessing, there is still plenty
+of room for improvement.
+
+\paragraph{Why is predicting game reception difficult?}
+One of the biggest challenges is that the information available on a Steam store
+page does not necessarily tell us how good a game actually is. Features such as
+price, genre, achievements, and supported platforms can provide some useful
+information, but they do not capture things that have a major effect on player
+reviews. Gameplay, bugs, performance, story, art direction, community management,
+and updates after release can all influence how players feel about a game. Two games
+could have nearly identical store pages but receive completely different reviews.
+
+This was also reflected in the exploratory analysis, where no individual feature had
+a correlation greater than approximately 0.13 with the target. Another issue is that
+games close to the 80\% positive-review threshold can easily end up in a different
+class depending on how many reviews they receive. This makes the prediction task more
+difficult because the target itself is not always a perfect representation of a
+game's overall quality.
+
+\paragraph{Possible improvements.}
+There are several ways I think this project could be improved:
+\begin{itemize}
+\item \textbf{More informative features:} Including information from game descriptions, screenshots, and trailers could help the models understand more about what a game actually offers. It would also be interesting to include developers' previous review scores, as long as only information available before the game's release was used.
+\item \textbf{More and newer data:} The dataset used in this project only goes up to 2019. Using a more recent dataset would make the results more relevant to the current Steam market. The learning curves also suggest that additional training data could improve model performance.
+\item \textbf{Threshold tuning and calibration:} The models currently use a 0.5 classification threshold. Adjusting this threshold to improve F1 score or recall could help identify more well-received games. The temporal experiment also showed why recalibrating the threshold over time could be important.
+\item \textbf{Trying regression instead:} Rather than dividing games into two categories, the model could predict the actual percentage of positive reviews. This would preserve more information and avoid treating games just above and below the 80\% threshold as completely different.
+\item \textbf{More extensive model testing:} I could experiment with a larger hyperparameter search or try additional algorithms, such as XGBoost or a small neural network, to see whether they perform better.
+\end{itemize}
+
+% ------------------------------------------------------------------ conclusion
+\section{Conclusions}
+In this project, I developed a machine learning pipeline to predict whether a Steam
+game would be well-received based on information available on its store page. Using
+16,807 games and 97 engineered features, I compared Logistic Regression, Random
+Forest, and Histogram-based Gradient Boosting. Gradient Boosting performed the best,
+achieving a ROC-AUC of 0.760, an accuracy of 69.3\%, and an F1 score of 0.633. Random
+Forest performed very similarly, while Logistic Regression had the weakest results.
+Release year, price, and the number of achievements were among the most important
+features when predicting game reception.
+
+The models also performed reasonably well when tested on newer games, although the
+temporal experiment showed that changes in the percentage of well-received games can
+affect accuracy and recall. Overall, the project showed that information from a Steam
+store page can provide some indication of how players might respond to a game, but it
+cannot tell the whole story.
+
+\noindent\textbf{The main things I took away from this project were:}
+\begin{itemize}
+\item \textbf{Target leakage is something to be careful about.} One of the most important decisions I made was removing features such as owners and playtime. These might have improved the model's scores, but they would not have been useful for predicting reception before a game was released. This helped me understand why it is important to consider when information actually becomes available.
+\item \textbf{Feature engineering makes a big difference.} A lot of the work involved turning information such as genres, categories, tags, dates, and developer names into features the models could use. This showed me that preparing the data can be just as important as choosing the algorithm.
+\item \textbf{Different models have different weaknesses.} The learning curves helped me see the difference between a model that is too simple and one that is more prone to overfitting. Logistic Regression struggled to capture the more complicated relationships, while the tree-based models were able to learn more from the data.
+\item \textbf{Looking at multiple evaluation metrics matters.} The temporal experiment was a good example of this. ROC-AUC stayed relatively close to the original results, but accuracy and recall dropped. If I had only looked at one metric, I would have missed an important part of how the models performed.
+\item \textbf{There are limits to what metadata can predict.} Store-page information can help identify patterns in game reception, but it does not capture many of the things that actually make a game enjoyable. This was probably the biggest takeaway from the project: even with a fairly large dataset and multiple models, there is only so much that can be predicted from a game's store page alone.
+\end{itemize}
+
+% ------------------------------------------------------------------ refs
+\section*{References}
+\begin{list}{}{\leftmargin=0.4in \itemindent=-0.4in \itemsep=4pt}
+\small
+\item Breiman, Leo. ``Random Forests.'' \emph{Machine Learning}, vol.\ 45, no.\ 1, 2001, pp.\ 5--32.
+\item Davis, Nik. ``Steam Store Games (Clean Dataset).'' \emph{Kaggle}, 2019, www.kaggle.com/datasets/nikdavis/steam-store-games.
+\item Friedman, Jerome H. ``Greedy Function Approximation: A Gradient Boosting Machine.'' \emph{The Annals of Statistics}, vol.\ 29, no.\ 5, 2001, pp.\ 1189--1232.
+\item Hastie, Trevor, Robert Tibshirani, and Jerome Friedman. \emph{The Elements of Statistical Learning: Data Mining, Inference, and Prediction}. 2nd ed., Springer, 2009.
+\item Hunter, John D. ``Matplotlib: A 2D Graphics Environment.'' \emph{Computing in Science \& Engineering}, vol.\ 9, no.\ 3, 2007, pp.\ 90--95.
+\item Ke, Guolin, et al. ``LightGBM: A Highly Efficient Gradient Boosting Decision Tree.'' \emph{Advances in Neural Information Processing Systems}, vol.\ 30, 2017.
+\item Lin, Dayi, et al. ``An Empirical Study of Game Reviews on the Steam Platform.'' \emph{Empirical Software Engineering}, vol.\ 24, no.\ 1, 2019, pp.\ 170--207.
+\item McKinney, Wes. ``Data Structures for Statistical Computing in Python.'' \emph{Proceedings of the 9th Python in Science Conference}, 2010, pp.\ 56--61.
+\item Pedregosa, Fabian, et al. ``Scikit-learn: Machine Learning in Python.'' \emph{Journal of Machine Learning Research}, vol.\ 12, 2011, pp.\ 2825--2830.
+\end{list}
+
+% ------------------------------------------------------------------ ack
+\section*{Acknowledgement}
+I chose the topic and rewrote several sections of this report in my own words.
+Claude (Anthropic) helped me find the dataset, write and debug the code for the
+models and figures, and structure and draft the report, which I edited and reviewed. The dataset
+comes from Kaggle (Davis), and I used the scikit-learn documentation as a reference.
+
+% ------------------------------------------------------------------ code
+\section*{Source Code}
+All code, data and figures are available at: \url{https://github.com/Jaslem/steam-game-reception}
+
+\end{document}

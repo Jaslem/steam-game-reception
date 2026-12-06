@@ -1,0 +1,356 @@
+{
+  "dataset": {
+    "raw_games": 27075,
+    "games_after_filter": 16807,
+    "raw_columns": 18,
+    "missing_values_raw": 15,
+    "positive_class_share": 0.44094722437079786,
+    "median_positive_ratio": 0.7708333333333334,
+    "median_price": 4.79,
+    "share_free": 0.1194740286785268,
+    "release_year_min": 1997,
+    "release_year_max": 2019,
+    "n_features": 97,
+    "feature_names": [
+      "price",
+      "log_price",
+      "is_free",
+      "release_year",
+      "release_month",
+      "english",
+      "required_age",
+      "log_achievements",
+      "has_achievements",
+      "mac",
+      "linux",
+      "name_length",
+      "self_published",
+      "log_dev_prior",
+      "log_pub_prior",
+      "n_genres",
+      "genre_indie",
+      "genre_action",
+      "genre_adventure",
+      "genre_casual",
+      "genre_strategy",
+      "genre_simulation",
+      "genre_rpg",
+      "genre_early_access",
+      "genre_free_to_play",
+      "genre_sports",
+      "genre_racing",
+      "genre_massively_multiplayer",
+      "genre_violent",
+      "genre_gore",
+      "genre_nudity",
+      "genre_sexual_content",
+      "n_cats",
+      "cat_single_player",
+      "cat_steam_achievements",
+      "cat_steam_trading_cards",
+      "cat_steam_cloud",
+      "cat_full_controller_support",
+      "cat_multi_player",
+      "cat_partial_controller_support",
+      "cat_steam_leaderboards",
+      "cat_online_multi_player",
+      "cat_shared/split_screen",
+      "cat_stats",
+      "cat_co_op",
+      "cat_cross_platform_multiplayer",
+      "cat_local_multi_player",
+      "cat_online_co_op",
+      "cat_includes_level_editor",
+      "cat_steam_workshop",
+      "cat_in_app_purchases",
+      "cat_local_co_op",
+      "cat_captions_available",
+      "cat_mmo",
+      "cat_vr_support",
+      "cat_commentary_available",
+      "n_tags",
+      "tag_indie",
+      "tag_action",
+      "tag_adventure",
+      "tag_casual",
+      "tag_strategy",
+      "tag_simulation",
+      "tag_rpg",
+      "tag_early_access",
+      "tag_free_to_play",
+      "tag_puzzle",
+      "tag_racing",
+      "tag_anime",
+      "tag_sports",
+      "tag_platformer",
+      "tag_visual_novel",
+      "tag_vr",
+      "tag_nudity",
+      "tag_horror",
+      "tag_sexual_content",
+      "tag_point_&_click",
+      "tag_multiplayer",
+      "tag_fps",
+      "tag_massively_multiplayer",
+      "tag_violent",
+      "tag_gore",
+      "tag_open_world",
+      "tag_survival",
+      "tag_hidden_object",
+      "tag_pixel_graphics",
+      "tag_space",
+      "tag_female_protagonist",
+      "tag_shoot_'em_up",
+      "tag_rts",
+      "tag_classic",
+      "tag_turn_based",
+      "tag_arcade",
+      "tag_sci_fi",
+      "tag_story_rich",
+      "tag_zombies",
+      "tag_tower_defense"
+    ],
+    "n_train": 13445,
+    "n_test": 3362,
+    "best_tree_model": "Gradient Boosting"
+  },
+  "cv": {
+    "Logistic Regression": {
+      "best_params": {
+        "clf__C": 10.0
+      },
+      "cv_auc_mean": 0.7216278087236618,
+      "cv_auc_std": 0.008540216530658751,
+      "configs_tried": 4,
+      "search_seconds": 2.7
+    },
+    "Random Forest": {
+      "best_params": {
+        "max_depth": 20,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "n_estimators": 300
+      },
+      "cv_auc_mean": 0.7450777350886012,
+      "cv_auc_std": 0.01143304171822484,
+      "configs_tried": 18,
+      "search_seconds": 185.8
+    },
+    "Gradient Boosting": {
+      "best_params": {
+        "l2_regularization": 1.0,
+        "learning_rate": 0.03,
+        "max_iter": 600,
+        "max_leaf_nodes": 31
+      },
+      "cv_auc_mean": 0.7461786874239971,
+      "cv_auc_std": 0.006512155388538452,
+      "configs_tried": 16,
+      "search_seconds": 62.7
+    }
+  },
+  "test": {
+    "Majority Baseline": {
+      "accuracy": 0.5591909577632361,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "roc_auc": 0.5
+    },
+    "Logistic Regression": {
+      "accuracy": 0.665377751338489,
+      "precision": 0.6417791898332009,
+      "recall": 0.5452091767881242,
+      "f1": 0.5895658518788763,
+      "roc_auc": 0.7180951560570822,
+      "confusion_matrix": [
+        [
+          1429,
+          451
+        ],
+        [
+          674,
+          808
+        ]
+      ]
+    },
+    "Random Forest": {
+      "accuracy": 0.6879833432480666,
+      "precision": 0.6703383162863886,
+      "recall": 0.5748987854251012,
+      "f1": 0.6189611333091173,
+      "roc_auc": 0.7549099836333879,
+      "confusion_matrix": [
+        [
+          1461,
+          419
+        ],
+        [
+          630,
+          852
+        ]
+      ]
+    },
+    "Gradient Boosting": {
+      "accuracy": 0.6933372992266508,
+      "precision": 0.670188679245283,
+      "recall": 0.5991902834008097,
+      "f1": 0.632703954399715,
+      "roc_auc": 0.7603985413615872,
+      "confusion_matrix": [
+        [
+          1443,
+          437
+        ],
+        [
+          594,
+          888
+        ]
+      ]
+    }
+  },
+  "temporal": {
+    "n_train": 12427,
+    "n_test": 4380,
+    "test_positive_share": 0.5050228310502283,
+    "Logistic Regression": {
+      "accuracy": 0.6164383561643836,
+      "precision": 0.7345679012345679,
+      "recall": 0.37658227848101267,
+      "f1": 0.497907949790795,
+      "roc_auc": 0.7206248373514477
+    },
+    "Random Forest": {
+      "accuracy": 0.628310502283105,
+      "precision": 0.7504288164665524,
+      "recall": 0.39556962025316456,
+      "f1": 0.5180580224985198,
+      "roc_auc": 0.7302557168880912
+    },
+    "Gradient Boosting": {
+      "accuracy": 0.6495433789954338,
+      "precision": 0.7355601948503827,
+      "recall": 0.4778481012658228,
+      "f1": 0.579336804604001,
+      "roc_auc": 0.7465535188805775
+    }
+  },
+  "learning_curves": {
+    "Logistic Regression": {
+      "sizes": [
+        1075,
+        3011,
+        4947,
+        6883,
+        8819,
+        10756
+      ],
+      "train": [
+        0.7569210544436104,
+        0.7474582088957262,
+        0.7381365315026878,
+        0.7345968682335486,
+        0.7328965485513012,
+        0.7325126474234335
+      ],
+      "val": [
+        0.6721201546016028,
+        0.7056888582980477,
+        0.7149074596883057,
+        0.7187773365568552,
+        0.7202764787918399,
+        0.7216278087236618
+      ]
+    },
+    "Random Forest": {
+      "sizes": [
+        1075,
+        3011,
+        4947,
+        6883,
+        8819,
+        10756
+      ],
+      "train": [
+        1.0,
+        0.9999956326478788,
+        0.9998495741156438,
+        0.9994446970149724,
+        0.9988987211927368,
+        0.997970083297341
+      ],
+      "val": [
+        0.6797954981485834,
+        0.7147813673973527,
+        0.7257178714113552,
+        0.733962518176478,
+        0.7411876117655766,
+        0.7450777350886012
+      ]
+    },
+    "Gradient Boosting": {
+      "sizes": [
+        1075,
+        3011,
+        4947,
+        6883,
+        8819,
+        10756
+      ],
+      "train": [
+        1.0,
+        0.9937786964207028,
+        0.9745430795892561,
+        0.9553622893078089,
+        0.935308887391645,
+        0.8511821313876864
+      ],
+      "val": [
+        0.6622728662784305,
+        0.7108923532987881,
+        0.7262009547546399,
+        0.7381608333978956,
+        0.741913545078969,
+        0.7461786874239971
+      ]
+    }
+  },
+  "top_permutation_importance": {
+    "release_year": 0.03937,
+    "price": 0.02112,
+    "log_achievements": 0.01627,
+    "cat_steam_cloud": 0.01295,
+    "tag_action": 0.01209,
+    "tag_simulation": 0.00889,
+    "log_pub_prior": 0.00662,
+    "tag_strategy": 0.00641,
+    "n_tags": 0.00602,
+    "tag_visual_novel": 0.0059,
+    "n_genres": 0.00509,
+    "tag_puzzle": 0.00504,
+    "cat_full_controller_support": 0.00462,
+    "cat_in_app_purchases": 0.00429,
+    "mac": 0.00415
+  },
+  "logreg_top_positive": {
+    "genre_action": 0.1807,
+    "has_achievements": 0.2182,
+    "genre_indie": 0.219,
+    "tag_early_access": 0.2483,
+    "n_tags": 0.2696,
+    "is_free": 0.3749,
+    "log_price": 0.6077,
+    "n_cats": 1.1246
+  },
+  "logreg_top_negative": {
+    "cat_steam_trading_cards": -0.4037,
+    "cat_steam_achievements": -0.3691,
+    "n_genres": -0.335,
+    "price": -0.2714,
+    "cat_multi_player": -0.2691,
+    "cat_in_app_purchases": -0.2666,
+    "tag_action": -0.2592,
+    "genre_early_access": -0.2486
+  },
+  "runtime_seconds": 355.3
+}
